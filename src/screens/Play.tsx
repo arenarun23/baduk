@@ -393,6 +393,7 @@ function Game({
         text={status}
         face={over ? (over.winner === BLACK ? '🥳' : ai.emoji) : !myTurn ? ai.emoji : '🐼'}
         mood={over?.winner === BLACK ? 'happy' : 'talk'}
+        auto={!!over || !!message || (myTurn && helper && myAtari.length + aiAtari.length > 0)}
       />
 
       <div className="board-wrap" style={{ '--ar': w / h } as React.CSSProperties}>

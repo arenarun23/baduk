@@ -213,6 +213,7 @@ function Game({ level, resume, onProgress, onExit }: { level: Level; resume?: Om
         text={status}
         face={over ? (over.winner === BLACK ? '🥳' : ai.emoji) : !myTurn ? ai.emoji : '🐼'}
         mood={over?.winner === BLACK ? 'happy' : 'talk'}
+        auto={!!over || !!message || myFour.length + aiFour.length > 0}
       />
 
       <div className="board-wrap">

@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { quiz } from '../data/quiz';
+import { QUIZ_INFO, QUIZ_LEVELS, quizzes, type QuizLevel } from '../data/quiz';
 import type { Step } from '../data/steps';
 import { StepRunner } from '../components/StepRunner';
 import { Teacher } from '../components/Teacher';
-import { saveProgress, type Progress } from '../lib/progress';
+import { saveProgress, starsFor, type Progress } from '../lib/progress';
 import { sounds } from '../lib/sound';
 import { go } from '../router';
 import { logEvent } from '../lib/log';
@@ -17,26 +17,61 @@ const shuffle = <T,>(arr: T[]): T[] => {
   return a;
 };
 
-export function starsFor(score: number, total: number): number {
-  const r = score / total;
-  return r >= 0.9 ? 3 : r >= 0.65 ? 2 : r >= 0.4 ? 1 : 0;
+export function QuizScreen({ progress, onProgress }: { progress: Progress; onProgress: (p: Progress) => void }) {
+  const [level, setLevel] = useState<QuizLevel | null>(null);
+  if (level) return <QuizRun key={level} level={level} onLevel={setLevel} onProgress={onProgress} />;
+  return (
+    <div className="screen">
+      <Teacher text="어떤 문제를 풀까요? 한 번에 10문제예요. 쉬움부터 차례대로 해 봐요!" />
+      <div className="quiz-levels">
+        {QUIZ_LEVELS.map((l) => {
+          const stars = progress.quizStars[l];
+          return (
+            <button key={l} className="ai-card" onClick={() => setLevel(l)}>
+              <span className="ai-emoji">{QUIZ_INFO[l].emoji}</span>
+              <span className="ai-name">{QUIZ_INFO[l].name}</span>
+              <span className="ai-desc">{QUIZ_INFO[l].desc}</span>
+              <span className="stars" aria-label={stars === null ? '아직 안 풀었어요' : `별 ${stars}개`}>
+                {[0, 1, 2].map((k) => (
+                  <span key={k} className={k < (stars ?? 0) ? 'on' : 'off'}>
+                    ★
+                  </span>
+                ))}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
 }
 
-export function QuizScreen({ onProgress }: { onProgress: (p: Progress) => void }) {
-  const [questions, setQuestions] = useState<Step[]>(() => shuffle(quiz));
+function QuizRun({
+  level,
+  onLevel,
+  onProgress,
+}: {
+  level: QuizLevel;
+  onLevel: (l: QuizLevel | null) => void;
+  onProgress: (p: Progress) => void;
+}) {
+  const nextLevel = QUIZ_LEVELS[QUIZ_LEVELS.indexOf(level) + 1];
+  const [questions, setQuestions] = useState<Step[]>(() => shuffle(quizzes[level]));
   const [idx, setIdx] = useState(0);
   const [results, setResults] = useState<boolean[]>([]);
   const done = results.length === questions.length;
   useEffect(() => {
-    if (results.length === 0) logEvent('start', 'quiz');
-  }, [questions, results.length]);
+    if (results.length === 0) logEvent('start', `quiz-${level}`);
+  }, [questions, results.length, level]);
   const score = results.filter(Boolean).length;
 
   if (done) {
     const stars = starsFor(score, questions.length);
     const msg =
       stars === 3
-        ? '최고예요! 바둑 박사님이네요! 이제 AI 친구와 대국해 봐요.'
+        ? nextLevel
+          ? `최고예요! 이제 ${QUIZ_INFO[nextLevel].name} 문제에 도전해 봐요.`
+          : '최고예요! 바둑 박사님이네요! 이제 AI 친구와 대국해 봐요.'
         : stars === 2
           ? '잘했어요! 조금만 더 연습하면 만점이에요.'
           : '괜찮아요! 배우기를 한 번 더 보고 다시 도전해 봐요.';
@@ -55,16 +90,20 @@ export function QuizScreen({ onProgress }: { onProgress: (p: Progress) => void }
         <Teacher text={msg} mood={stars >= 2 ? 'happy' : 'talk'} />
         <div className="row">
           <button
-            className="btn primary big"
+            className={`btn big ${stars >= 2 && nextLevel ? '' : 'primary'}`}
             onClick={() => {
-              setQuestions(shuffle(quiz));
+              setQuestions(shuffle(quizzes[level]));
               setIdx(0);
               setResults([]);
             }}
           >
             🔄 다시 풀기
           </button>
-          {stars >= 2 ? (
+          {stars >= 2 && nextLevel ? (
+            <button className="btn primary big" onClick={() => onLevel(nextLevel)}>
+              {QUIZ_INFO[nextLevel].emoji} {QUIZ_INFO[nextLevel].name} 풀기 ▶
+            </button>
+          ) : stars >= 2 ? (
             <button className="btn big" onClick={() => go('/play')}>
               🎮 대국하기
             </button>
@@ -81,7 +120,9 @@ export function QuizScreen({ onProgress }: { onProgress: (p: Progress) => void }
   return (
     <div className="screen">
       <div className="quiz-head">
-        <h2>✏️ 문제 {idx + 1}</h2>
+        <h2>
+          {QUIZ_INFO[level].emoji} 문제 {idx + 1}
+        </h2>
         <div className="quiz-progress">
           {questions.map((_, k) => (
             <span
@@ -105,15 +146,14 @@ export function QuizScreen({ onProgress }: { onProgress: (p: Progress) => void }
             const s = next.filter(Boolean).length;
             // 별이 하나씩 "딩, 딩, 딩" 나타나요
             const stars = starsFor(s, questions.length);
-            logEvent('finish', `quiz-star${stars}`);
+            logEvent('finish', `quiz-${level}-star${stars}`);
             for (let k = 0; k < stars; k++) setTimeout(() => sounds.star(k), 300 + k * 350);
             if (stars === 3) setTimeout(sounds.win, 300 + 3 * 350 + 200);
             else if (stars === 0) setTimeout(sounds.wrong, 300);
             onProgress(
               saveProgress((p) => ({
                 ...p,
-                quizTotal: questions.length,
-                quizBest: Math.max(p.quizBest ?? 0, s),
+                quizStars: { ...p.quizStars, [level]: Math.max(p.quizStars[level] ?? 0, stars) },
               })),
             );
           } else {

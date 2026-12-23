@@ -1005,3 +1005,26 @@ button {
   .game-actions { gap: 6px; }
   .game-actions .btn { font-size: 14px; padding: 9px 10px; }
 }
+
+/* 문제 단계 고르기: 세로 화면은 위아래로, 가로 화면은 나란히 */
+.quiz-levels { display: grid; gap: 12px; }
+.quiz-levels .ai-card { width: 100%; }
+@media (min-aspect-ratio: 5/4) {
+  .quiz-levels { grid-template-columns: repeat(3, 1fr); }
+}
+@media (max-width: 520px) {
+  .quiz-levels .ai-card .ai-emoji { grid-row: 1 / span 3; }
+}
+/* 자동으로 읽어 주기 */
+.btn.autoread { align-self: center; }
+.btn.autoread b { font-weight: normal; color: var(--primary); }
+.btn.autoread.on b { color: var(--green); }
+/* 작은 폰 세로: 레슨 10개가 한 화면에 */
+@media (max-width: 520px) and (max-height: 700px) {
+  .lesson-grid { gap: 8px; }
+  .lesson-card { padding: 10px 4px 8px; }
+  .lesson-emoji { font-size: 26px; }
+}
+@media (max-width: 359px) {
+  .step:has(.choices) { --reserve: 525px; --min-board: 150px; }
+}
