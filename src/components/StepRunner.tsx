@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
-import { BLACK, getGroup, parseRows, play, type MarkKind, type Position } from '../engine/go';
-import { countAnswer, defaultChoices, meetsGoal, oxAnswer, solutions, type Step } from '../data/steps';
+import { BLACK, WHITE, getGroup, houses, parseRows, play, type MarkKind, type Position } from '../engine/go';
+import { areaPoints, countAnswer, defaultChoices, meetsGoal, oxAnswer, solutions, whoAnswer, type Step } from '../data/steps';
 import { sounds } from '../lib/sound';
-import { Board, type CapturedStone } from './Board';
+import { Board, StoneIcon, type CapturedStone } from './Board';
 import { Teacher } from './Teacher';
 
 interface Props {
@@ -47,6 +47,13 @@ export function StepRunner({ step, mode, onNext, nextLabel = '다음 ▶' }: Pro
   }
   if (step.kind === 'count' && finished && parsed?.focus != null && pos) {
     for (const l of getGroup(pos.cells, pos, parsed.focus).liberties) marks[l] = 'liberty';
+  }
+  if (step.kind === 'area' && finished) for (const i of areaPoints(step.rows)) marks[i] = 'liberty';
+  if (step.kind === 'who' && finished && pos) {
+    for (const c of [BLACK, WHITE]) for (const i of houses(pos, c).flat()) marks[i] = 'liberty';
+  }
+  if (step.kind === 'move' && step.goal === 'house' && feedback?.correct && pos) {
+    for (const i of houses(pos, BLACK).flat()) marks[i] = 'liberty';
   }
   if (step.kind === 'ox' && finished && parsed?.focus != null && !oxAnswer(step.rows)) {
     marks[parsed.focus] = 'no';
@@ -127,10 +134,10 @@ export function StepRunner({ step, mode, onNext, nextLabel = '다음 ▶' }: Pro
         </div>
       )}
 
-      {step.kind === 'count' && (
+      {(step.kind === 'count' || step.kind === 'area') && (
         <div className="choices">
           {(step.choices ?? defaultChoices).map((n) => {
-            const answer = countAnswer(step.rows);
+            const answer = step.kind === 'count' ? countAnswer(step.rows) : areaPoints(step.rows).length;
             const state = finished && n === answer ? 'right' : chosen === n ? (n === answer ? 'right' : 'wrong') : '';
             return (
               <button
@@ -139,7 +146,8 @@ export function StepRunner({ step, mode, onNext, nextLabel = '다음 ▶' }: Pro
                 disabled={finished}
                 onClick={() => onChoose(n, n === answer, step.explain)}
               >
-                {n}개
+                {n}
+                {step.kind === 'count' ? '개' : '집'}
               </button>
             );
           })}
@@ -159,6 +167,25 @@ export function StepRunner({ step, mode, onNext, nextLabel = '다음 ▶' }: Pro
                 onClick={() => onChoose(v, v === answer, step.explain)}
               >
                 {v ? '⭕ 놓을 수 있어요' : '❌ 놓을 수 없어요'}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {step.kind === 'who' && (
+        <div className="choices">
+          {[BLACK, WHITE].map((c) => {
+            const answer = whoAnswer(step.rows);
+            const state = finished && c === answer ? 'right' : chosen === c ? (c === answer ? 'right' : 'wrong') : '';
+            return (
+              <button
+                key={c}
+                className={`choice ${state}`}
+                disabled={finished}
+                onClick={() => onChoose(c, c === answer, step.explain)}
+              >
+                <StoneIcon black={c === BLACK} /> {c === BLACK ? '흑' : '백'}
               </button>
             );
           })}

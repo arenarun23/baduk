@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { BLACK, WHITE, emptyPosition, getGroup, legalMoves, neighbors, parseRows, play, toIndex } from './go';
 import { LEVELS, canCapture, chooseMove, type Level } from './ai';
 import { lessons } from '../data/lessons';
-import { quiz } from '../data/quiz';
-import { countAnswer, defaultChoices, oxAnswer, solutions, type Step } from '../data/steps';
+import { QUIZ_LEVELS, quizzes } from '../data/quiz';
+import { areaPoints, countAnswer, defaultChoices, houseCount, oxAnswer, solutions, whoAnswer, type Step } from '../data/steps';
 
 const at = (size: number, x: number, y: number) => toIndex({ w: size, h: size }, x, y);
 
@@ -184,7 +184,7 @@ describe('ai', () => {
 describe('lesson and quiz content', () => {
   const all: [string, Step][] = [
     ...lessons.flatMap((l) => l.steps.map((s, i) => [`${l.id}#${i}`, s] as [string, Step])),
-    ...quiz.map((s, i) => [`quiz#${i}`, s] as [string, Step]),
+    ...QUIZ_LEVELS.flatMap((l) => quizzes[l].map((s, i) => [`${l}#${i}`, s] as [string, Step])),
   ];
 
   it.each(all)('%s is well-formed', (_name, step) => {
@@ -192,10 +192,31 @@ describe('lesson and quiz content', () => {
     if (step.kind === 'move') expect(solutions(step.rows, step.goal).length).toBeGreaterThan(0);
     if (step.kind === 'count') expect(step.choices ?? defaultChoices).toContain(countAnswer(step.rows));
     if (step.kind === 'ox') oxAnswer(step.rows);
+    if (step.kind === 'area') {
+      const n = areaPoints(step.rows).length;
+      expect(step.choices).toContain(n);
+      expect(step.explain).toContain(`${n}집`); // 설명의 숫자도 정답과 같아야 함
+    }
+    if (step.kind === 'who') {
+      whoAnswer(step.rows);
+      expect(step.explain).toContain(`흑은 ${houseCount(step.rows, BLACK)}집, 백은 ${houseCount(step.rows, WHITE)}집`);
+    }
+    // 처음부터 숨구멍이 없는(있을 수 없는) 돌이 없어야 함
+    if (step.rows) {
+      const { pos } = parseRows(step.rows);
+      pos.cells.forEach((c, i) => c && expect(getGroup(pos.cells, pos, i).liberties.length).toBeGreaterThan(0));
+    }
+  });
+
+  it('단계마다 10문제, 돌 놓기 문제는 정답이 좁다', () => {
+    for (const l of QUIZ_LEVELS) {
+      expect(quizzes[l]).toHaveLength(10);
+      for (const s of quizzes[l]) if (s.kind === 'move') expect(solutions(s.rows, s.goal).length).toBeLessThanOrEqual(3);
+    }
   });
 
   it('has both O and X answers in the quiz', () => {
-    const ox = quiz.filter((s) => s.kind === 'ox').map((s) => oxAnswer(s.rows));
+    const ox = QUIZ_LEVELS.flatMap((l) => quizzes[l]).filter((s) => s.kind === 'ox').map((s) => oxAnswer(s.rows));
     expect(ox).toContain(true);
     expect(ox).toContain(false);
   });

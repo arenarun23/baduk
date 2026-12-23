@@ -150,6 +150,32 @@ export function legalMoves(pos: Position, color: Color = pos.toPlay): number[] {
   return out;
 }
 
+/** 한 색 돌(과 판 끝)로만 둘러싸인 빈 곳들 = 그 색의 집. 돌이 하나도 닿지 않는 빈 판은 집이 아님 */
+export function houses(pos: Position, color: Color): number[][] {
+  const seen = new Set<number>();
+  const out: number[][] = [];
+  pos.cells.forEach((c, i) => {
+    if (c !== EMPTY || seen.has(i)) return;
+    const region: number[] = [];
+    const touch = new Set<Cell>();
+    const stack = [i];
+    seen.add(i);
+    while (stack.length) {
+      const cur = stack.pop()!;
+      region.push(cur);
+      for (const n of neighbors(pos, cur)) {
+        if (pos.cells[n] !== EMPTY) touch.add(pos.cells[n]);
+        else if (!seen.has(n)) {
+          seen.add(n);
+          stack.push(n);
+        }
+      }
+    }
+    if (touch.size === 1 && touch.has(color)) out.push(region);
+  });
+  return out;
+}
+
 /** 단수(숨구멍 1개)에 걸린 돌들 */
 export function stonesInAtari(pos: Position, color: Color): number[] {
   return allGroups(pos, color)

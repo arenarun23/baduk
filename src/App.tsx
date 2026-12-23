@@ -1,15 +1,15 @@
 import { useState } from 'react';
 import { lessons } from './data/lessons';
-import { quiz } from './data/quiz';
 import { loadProgress, type Progress } from './lib/progress';
 import { isMuted, setMuted } from './lib/sound';
 import { isMusicOn, setMusicOn } from './lib/bgm';
 import { go, useRoute } from './router';
 import { LessonList, LessonScreen } from './screens/Learn';
-import { QuizScreen, starsFor } from './screens/Quiz';
+import { QuizScreen } from './screens/Quiz';
 import { PlayScreen } from './screens/Play';
 import { OmokScreen } from './screens/Omok';
 import { Teacher } from './components/Teacher';
+import { canSpeak, isAutoRead, setAutoRead } from './lib/speech';
 
 export default function App() {
   const route = useRoute();
@@ -27,7 +27,7 @@ export default function App() {
       );
       break;
     case 'quiz':
-      page = <QuizScreen onProgress={setProgress} />;
+      page = <QuizScreen progress={progress} onProgress={setProgress} />;
       break;
     case 'play':
       page = <PlayScreen progress={progress} onProgress={setProgress} />;
@@ -87,8 +87,9 @@ export default function App() {
 
 function Home({ progress }: { progress: Progress }) {
   const lessonCount = progress.lessonsDone.length;
-  const quizStars =
-    progress.quizBest === null ? null : starsFor(progress.quizBest, progress.quizTotal || quiz.length);
+  const [autoRead, setAuto] = useState(isAutoRead);
+  const solved = Object.values(progress.quizStars).filter((s) => s !== null);
+  const quizStars = solved.length ? solved.reduce((a, b) => a + b, 0) : null;
   const totalWins = Object.values(progress.wins).reduce((a, b) => a + b, 0);
   const omokWins = Object.values(progress.omokWins).reduce((a, b) => a + b, 0);
   const greeting =
@@ -122,11 +123,11 @@ function Home({ progress }: { progress: Progress }) {
           <span className="menu-badge stars">
             {quizStars === null
               ? '아직 안 풀었어요'
-              : [0, 1, 2].map((k) => (
-                  <span key={k} className={k < quizStars ? 'on' : 'off'}>
-                    ★
-                  </span>
-                ))}
+              : (
+                  <>
+                    <span className="on">★</span> {quizStars}/9
+                  </>
+                )}
           </span>
         </button>
         <button className="menu-card play" onClick={() => go('/play')}>
@@ -142,6 +143,18 @@ function Home({ progress }: { progress: Progress }) {
           <span className="menu-badge">{omokWins > 0 ? `🏅 ${omokWins}번 이겼어요` : '12줄 판에서 도전!'}</span>
         </button>
       </div>
+      {canSpeak() && (
+        <button
+          className={`btn autoread ${autoRead ? 'on' : ''}`}
+          aria-pressed={autoRead}
+          onClick={() => {
+            setAutoRead(!autoRead);
+            setAuto(!autoRead);
+          }}
+        >
+          🗣️ 자동으로 읽어 주기 <b>{autoRead ? '켜짐' : '꺼짐'}</b>
+        </button>
+      )}
     </div>
   );
 }

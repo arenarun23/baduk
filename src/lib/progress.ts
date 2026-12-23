@@ -1,20 +1,26 @@
 // 공부한 기록 (이 기기의 브라우저에만 저장돼요)
 import type { Level } from '../engine/ai';
+import type { QuizLevel } from '../data/quiz';
 
 export interface Progress {
   lessonsDone: string[];
-  quizBest: number | null;
-  quizTotal: number;
+  /** 문제 단계마다 받은 가장 많은 별 (안 풀었으면 null) */
+  quizStars: Record<QuizLevel, number | null>;
   wins: Record<Level, number>;
   /** 오목에서 이긴 횟수 */
   omokWins: Record<Level, number>;
 }
 
+/** 맞은 비율 → 별 0~3개 */
+export function starsFor(score: number, total: number): number {
+  const r = score / total;
+  return r >= 0.9 ? 3 : r >= 0.65 ? 2 : r >= 0.4 ? 1 : 0;
+}
+
 const KEY = 'baduk-progress-v1';
 const fresh = (): Progress => ({
   lessonsDone: [],
-  quizBest: null,
-  quizTotal: 0,
+  quizStars: { easy: null, normal: null, hard: null },
   wins: { turtle: 0, squirrel: 0, rabbit: 0, tiger: 0 },
   omokWins: { turtle: 0, squirrel: 0, rabbit: 0, tiger: 0 },
 });
@@ -23,8 +29,17 @@ export function loadProgress(): Progress {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return fresh();
-    const p = JSON.parse(raw) as Partial<Progress>;
-    return { ...fresh(), ...p, wins: { ...fresh().wins, ...p.wins }, omokWins: { ...fresh().omokWins, ...p.omokWins } };
+    const { quizBest, quizTotal, ...p } = JSON.parse(raw) as Partial<Progress> & { quizBest?: number | null; quizTotal?: number };
+    const f = fresh();
+    // 예전 기록(단계 없던 12문제)은 '쉬움' 별로 옮김
+    const old = typeof quizBest === 'number' ? { easy: starsFor(quizBest, quizTotal || 12) } : {};
+    return {
+      ...f,
+      ...p,
+      quizStars: { ...f.quizStars, ...old, ...p.quizStars },
+      wins: { ...f.wins, ...p.wins },
+      omokWins: { ...f.omokWins, ...p.omokWins },
+    };
   } catch {
     return fresh();
   }
