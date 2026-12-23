@@ -7,6 +7,8 @@ export interface Progress {
   /** 문제 단계마다 받은 가장 많은 별 (안 풀었으면 null) */
   quizStars: Record<QuizLevel, number | null>;
   wins: Record<Level, number>;
+  /** 집 바둑에서 이긴 횟수 */
+  houseWins: Record<Level, number>;
   /** 오목에서 이긴 횟수 */
   omokWins: Record<Level, number>;
 }
@@ -22,6 +24,7 @@ const fresh = (): Progress => ({
   lessonsDone: [],
   quizStars: { easy: null, normal: null, hard: null },
   wins: { turtle: 0, squirrel: 0, rabbit: 0, tiger: 0 },
+  houseWins: { turtle: 0, squirrel: 0, rabbit: 0, tiger: 0 },
   omokWins: { turtle: 0, squirrel: 0, rabbit: 0, tiger: 0 },
 });
 
@@ -42,6 +45,7 @@ export function loadProgress(): Progress {
       lessonsDone: Array.isArray(p.lessonsDone) ? p.lessonsDone.filter((x) => typeof x === 'string') : [],
       quizStars: { ...f.quizStars, ...old, ...p.quizStars },
       wins: counts(p.wins),
+      houseWins: counts(p.houseWins),
       omokWins: counts(p.omokWins),
     };
   } catch {

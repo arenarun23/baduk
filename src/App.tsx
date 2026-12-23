@@ -30,7 +30,7 @@ export default function App() {
       page = <QuizScreen progress={progress} onProgress={setProgress} />;
       break;
     case 'play':
-      page = <PlayScreen progress={progress} onProgress={setProgress} />;
+      page = <PlayScreen key={route[1] ?? ''} mode={route[1]} progress={progress} onProgress={setProgress} />;
       break;
     case 'omok':
       page = <OmokScreen progress={progress} onProgress={setProgress} />;
@@ -39,7 +39,7 @@ export default function App() {
       page = <Home progress={progress} />;
   }
 
-  const back = route.length === 0 ? null : route[0] === 'learn' && route[1] ? '/learn' : '/';
+  const back = route.length === 0 ? null : route[1] && (route[0] === 'learn' || route[0] === 'play') ? `/${route[0]}` : '/';
 
   return (
     <div className="app">
@@ -90,7 +90,7 @@ function Home({ progress }: { progress: Progress }) {
   const [autoRead, setAuto] = useState(isAutoRead);
   const solved = Object.values(progress.quizStars).filter((s) => s !== null);
   const quizStars = solved.length ? solved.reduce((a, b) => a + b, 0) : null;
-  const totalWins = Object.values(progress.wins).reduce((a, b) => a + b, 0);
+  const totalWins = [progress.wins, progress.houseWins].flatMap((w) => Object.values(w)).reduce((a, b) => a + b, 0);
   const omokWins = Object.values(progress.omokWins).reduce((a, b) => a + b, 0);
   const greeting =
     lessonCount === 0
@@ -133,7 +133,7 @@ function Home({ progress }: { progress: Progress }) {
         <button className="menu-card play" onClick={() => go('/play')}>
           <span className="menu-emoji">🎮</span>
           <span className="menu-title">AI와 대국</span>
-          <span className="menu-sub">🐢 🐿️ 🐰 🐯 친구들과 따먹기 바둑</span>
+          <span className="menu-sub">🐢 🐿️ 🐰 🐯 따먹기·집 바둑</span>
           <span className="menu-badge">{totalWins > 0 ? `🏅 ${totalWins}번 이겼어요` : '첫 승리에 도전!'}</span>
         </button>
         <button className="menu-card omok" onClick={() => go('/omok')}>

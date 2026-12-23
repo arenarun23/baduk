@@ -27,13 +27,13 @@ function played(n: number, moves: number[]) {
 describe('두던 판 저장', () => {
   it('바둑: 저장한 그대로 다시 읽는다', () => {
     const { pos, history } = played(9, [40, 41, 30, 31]);
-    saveGo({ level: 'squirrel', target: 3, helper: false, easy: true, turns: 2, pos, history });
-    expect(loadGo()).toEqual({ level: 'squirrel', target: 3, helper: false, easy: true, turns: 2, pos, history });
+    saveGo({ mode: 'house', level: 'squirrel', target: 3, helper: false, easy: true, turns: 2, passes: 1, pos, history });
+    expect(loadGo()).toEqual({ mode: 'house', level: 'squirrel', target: 3, helper: false, easy: true, turns: 2, passes: 1, pos, history });
   });
 
   it('무르기 기록은 최근 20개만 (24줄 판도 가볍게)', () => {
     const { pos, history } = played(24, Array.from({ length: 60 }, (_, i) => i * 2 + (Math.floor(i / 12) % 2)));
-    saveGo({ level: 'tiger', target: 0, helper: true, easy: false, turns: 30, pos, history });
+    saveGo({ mode: 'capture', level: 'tiger', target: 0, helper: true, easy: false, turns: 30, passes: 0, pos, history });
     expect(loadGo()!.history).toHaveLength(20);
     expect(store.get('baduk-save-go')!.length).toBeLessThan(20000);
   });
@@ -41,7 +41,7 @@ describe('두던 판 저장', () => {
   it('지우기, 깨진 값, 모르는 상대는 null', () => {
     expect(loadGo()).toBeNull();
     const { pos, history } = played(5, [12]);
-    saveGo({ level: 'turtle', target: 1, helper: true, easy: false, turns: 1, pos, history });
+    saveGo({ mode: 'capture', level: 'turtle', target: 1, helper: true, easy: false, turns: 1, passes: 0, pos, history });
     saveGo(null);
     expect(loadGo()).toBeNull();
     for (const bad of ['{', '{}', '{"level":"dragon","target":1,"history":[],"pos":{}}', '{"level":"tiger","target":1,"history":[],"pos":{"w":5,"h":5,"cells":"012"}}']) {

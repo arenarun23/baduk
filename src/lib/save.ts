@@ -7,7 +7,11 @@ const OMOK_KEY = 'baduk-save-omok';
 /** 무르기용으로 함께 저장할 앞 판 수 (너무 많으면 큰 판에서 저장이 무거워짐) */
 const KEEP = 20;
 
+export type GoMode = 'capture' | 'house';
+
 export interface GoSave {
+  /** 따먹기 / 집 바둑 */
+  mode: GoMode;
   level: Level;
   target: number;
   helper: boolean;
@@ -15,6 +19,8 @@ export interface GoSave {
   easy: boolean;
   /** 내가 둔 수 */
   turns: number;
+  /** 바로 앞에서 이어진 '쉬기' 수 */
+  passes: number;
   pos: Position;
   history: Position[];
 }
@@ -68,7 +74,7 @@ export function loadGo(): GoSave | null {
   const pos = unpackPos(s.pos);
   const history = s.history.map(unpackPos);
   if (!pos || history.some((h: Position | null) => !h || h.w !== pos.w || h.h !== pos.h)) return null;
-  return { level: s.level, target: s.target, helper: s.helper !== false, easy: s.easy === true, turns: Number(s.turns) || 0, pos, history };
+  return { mode: s.mode === 'house' ? 'house' : 'capture', level: s.level, target: s.target, helper: s.helper !== false, easy: s.easy === true, turns: Number(s.turns) || 0, passes: s.passes === 1 ? 1 : 0, pos, history };
 }
 
 export function saveOmok(s: OmokSave | null) {
