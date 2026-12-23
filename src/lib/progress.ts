@@ -31,14 +31,18 @@ export function loadProgress(): Progress {
     if (!raw) return fresh();
     const { quizBest, quizTotal, ...p } = JSON.parse(raw) as Partial<Progress> & { quizBest?: number | null; quizTotal?: number };
     const f = fresh();
+    // 기록이 망가졌으면 그 칸만 처음 값으로 (앱이 빈 화면이 되지 않게)
+    const counts = (v: unknown) => {
+      const src = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+      return Object.fromEntries(Object.keys(f.wins).map((k) => [k, Number.isFinite(src[k]) ? src[k] : 0])) as Progress['wins'];
+    };
     // 예전 기록(단계 없던 12문제)은 '쉬움' 별로 옮김
     const old = typeof quizBest === 'number' ? { easy: starsFor(quizBest, quizTotal || 12) } : {};
     return {
-      ...f,
-      ...p,
+      lessonsDone: Array.isArray(p.lessonsDone) ? p.lessonsDone.filter((x) => typeof x === 'string') : [],
       quizStars: { ...f.quizStars, ...old, ...p.quizStars },
-      wins: { ...f.wins, ...p.wins },
-      omokWins: { ...f.omokWins, ...p.omokWins },
+      wins: counts(p.wins),
+      omokWins: counts(p.omokWins),
     };
   } catch {
     return fresh();

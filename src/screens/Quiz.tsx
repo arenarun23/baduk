@@ -57,13 +57,49 @@ function QuizRun({
 }) {
   const nextLevel = QUIZ_LEVELS[QUIZ_LEVELS.indexOf(level) + 1];
   const [questions, setQuestions] = useState<Step[]>(() => shuffle(quizzes[level]));
+  /** 틀린 문제만 다시 푸는 중 (별 기록에는 넣지 않음) */
+  const [practice, setPractice] = useState(false);
   const [idx, setIdx] = useState(0);
   const [results, setResults] = useState<boolean[]>([]);
   const done = results.length === questions.length;
   useEffect(() => {
-    if (results.length === 0) logEvent('start', `quiz-${level}`);
-  }, [questions, results.length, level]);
+    if (results.length === 0 && !practice) logEvent('start', `quiz-${level}`);
+  }, [questions, results.length, level, practice]);
+  const begin = (qs: Step[], isPractice: boolean) => {
+    setQuestions(shuffle(qs));
+    setPractice(isPractice);
+    setIdx(0);
+    setResults([]);
+  };
   const score = results.filter(Boolean).length;
+
+  const wrong = questions.filter((_, k) => results[k] === false);
+
+  if (done && practice) {
+    return (
+      <div className="screen center">
+        <div className="celebrate">{wrong.length ? '💪' : '🌟'}</div>
+        <Teacher
+          text={
+            wrong.length
+              ? `${score}개를 새로 맞혔어요! 남은 ${wrong.length}개도 다시 해 볼까요?`
+              : '틀렸던 문제를 모두 맞혔어요! 이제 처음부터 다시 풀면 별을 더 받을 수 있어요.'
+          }
+          mood={wrong.length ? 'talk' : 'happy'}
+        />
+        <div className="row">
+          {wrong.length > 0 && (
+            <button className="btn primary big" onClick={() => begin(wrong, true)}>
+              💪 남은 {wrong.length}개 다시 풀기
+            </button>
+          )}
+          <button className={`btn big ${wrong.length ? '' : 'primary'}`} onClick={() => begin(quizzes[level], false)}>
+            🔄 처음부터 10문제
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (done) {
     const stars = starsFor(score, questions.length);
@@ -89,14 +125,12 @@ function QuizRun({
         </h2>
         <Teacher text={msg} mood={stars >= 2 ? 'happy' : 'talk'} />
         <div className="row">
-          <button
-            className={`btn big ${stars >= 2 && nextLevel ? '' : 'primary'}`}
-            onClick={() => {
-              setQuestions(shuffle(quizzes[level]));
-              setIdx(0);
-              setResults([]);
-            }}
-          >
+          {wrong.length > 0 && (
+            <button className={`btn big ${stars >= 2 && nextLevel ? '' : 'primary'}`} onClick={() => begin(wrong, true)}>
+              💪 틀린 {wrong.length}개만 다시
+            </button>
+          )}
+          <button className="btn big" onClick={() => begin(quizzes[level], false)}>
             🔄 다시 풀기
           </button>
           {stars >= 2 && nextLevel ? (
@@ -121,7 +155,7 @@ function QuizRun({
     <div className="screen">
       <div className="quiz-head">
         <h2>
-          {QUIZ_INFO[level].emoji} 문제 {idx + 1}
+          {practice ? '💪 다시' : QUIZ_INFO[level].emoji} 문제 {idx + 1}
         </h2>
         <div className="quiz-progress">
           {questions.map((_, k) => (
@@ -135,14 +169,16 @@ function QuizRun({
         </div>
       </div>
       <StepRunner
-        key={idx}
+        key={`${practice}-${idx}-${questions[idx].text}`}
         step={questions[idx]}
         mode="quiz"
         nextLabel={idx === questions.length - 1 ? '결과 보기 🏁' : '다음 문제 ▶'}
         onNext={(correct) => {
           const next = [...results, correct];
           setResults(next);
-          if (next.length === questions.length) {
+          if (next.length === questions.length && practice) {
+            if (next.every(Boolean)) sounds.win();
+          } else if (next.length === questions.length) {
             const s = next.filter(Boolean).length;
             // 별이 하나씩 "딩, 딩, 딩" 나타나요
             const stars = starsFor(s, questions.length);

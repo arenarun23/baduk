@@ -11,6 +11,8 @@ export interface GoSave {
   level: Level;
   target: number;
   helper: boolean;
+  /** 봐주기 */
+  easy: boolean;
   /** 내가 둔 수 */
   turns: number;
   pos: Position;
@@ -66,7 +68,7 @@ export function loadGo(): GoSave | null {
   const pos = unpackPos(s.pos);
   const history = s.history.map(unpackPos);
   if (!pos || history.some((h: Position | null) => !h || h.w !== pos.w || h.h !== pos.h)) return null;
-  return { level: s.level, target: s.target, helper: s.helper !== false, turns: Number(s.turns) || 0, pos, history };
+  return { level: s.level, target: s.target, helper: s.helper !== false, easy: s.easy === true, turns: Number(s.turns) || 0, pos, history };
 }
 
 export function saveOmok(s: OmokSave | null) {

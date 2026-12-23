@@ -139,6 +139,8 @@ export function Board({
   const touching = useRef(false);
   /** 보여 준 자리를 다시 누른 상태: 떼면 놓는다 */
   const armed = useRef<{ x: number; y: number } | null>(null);
+  /** 이미 돌이 있는 곳을 누른 상태: 그대로 떼면 '이미 돌이 있어요' 안내 */
+  const onStone = useRef<number | null>(null);
   const emoji = useEmojiStones();
   const spanX = (w - 1) * CELL;
   const spanY = (h - 1) * CELL;
@@ -165,12 +167,14 @@ export function Board({
   const onDown = (e: React.PointerEvent) => {
     touching.current = false;
     armed.current = null;
+    onStone.current = null;
     if (!interactive || !onPend || !e.isPrimary || !needsPreview(e)) return;
     touching.current = true;
     const i = indexAt(e);
     if (i === null) return;
     if (i === pending) armed.current = { x: e.clientX, y: e.clientY };
     else if (cells[i] === 0) onPend(i);
+    else onStone.current = i;
   };
   const onMove = (e: React.PointerEvent) => {
     if (!touching.current || !interactive || !onPend || !e.isPrimary) return;
@@ -178,11 +182,14 @@ export function Board({
     if (a && Math.hypot(e.clientX - a.x, e.clientY - a.y) < 14) return; // 살짝 흔들린 것은 누르기로
     armed.current = null;
     const i = indexAt(e);
+    if (i !== onStone.current) onStone.current = null;
     if (i !== null && i !== pending && cells[i] === 0) onPend(i);
   };
   const onUp = () => {
     if (armed.current && pending !== null) onPlay?.(pending);
+    else if (onStone.current !== null) onPlay?.(onStone.current);
     armed.current = null;
+    onStone.current = null;
   };
 
   return (

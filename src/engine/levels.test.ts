@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { emptyPosition, play, passMove } from './go';
 import { chooseMove, type Level } from './ai';
 import { OMOK_SIZE, chooseOmokMove, winningLine } from './omok';
-import { turnLimit } from '../screens/Play';
+import { minTurns, turnLimit } from '../screens/Play';
 
 function seeded(seed: number) {
   let s = seed;
@@ -67,4 +67,6 @@ describe('난이도 순서', () => {
 it('목표 0개 대국의 수 제한', () => {
   expect(turnLimit(5, 5)).toBe(19);
   expect(turnLimit(9, 9)).toBe(61);
+  expect(minTurns(5, 5)).toBe(10);
+  expect(minTurns(9, 9)).toBe(31);
 });
