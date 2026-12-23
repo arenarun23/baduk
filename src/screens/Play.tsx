@@ -11,12 +11,13 @@ import {
   type MarkKind,
   type Position,
 } from '../engine/go';
-import { AI_INFO, chooseMove, type Level } from '../engine/ai';
+import { AI_INFO, LEVELS, chooseMove, type Level } from '../engine/ai';
 import { Board, StoneIcon, type CapturedStone } from '../components/Board';
 import { Teacher } from '../components/Teacher';
 import { saveProgress, type Progress } from '../lib/progress';
 import { sounds } from '../lib/sound';
 import { logEvent } from '../lib/log';
+import { loadGo, saveGo, type GoSave } from '../lib/save';
 
 interface Settings {
   level: Level;
@@ -24,11 +25,16 @@ interface Settings {
   target: number;
 }
 
-const LEVELS: Level[] = ['turtle', 'rabbit', 'tiger'];
-
-/** 먼저 몇 개 잡으면 이길까 */
-/** 0 = 잡기 목표 없이 끝까지 (둘 다 둘 곳이 없으면 끝, 더 많이 잡은 쪽이 승리) */
+/**
+ * 먼저 몇 개 잡으면 이길까.
+ * 0 = 잡기 목표 없음: 정해진 수만큼 두거나 🏁 끝내기를 누르면 끝, 더 많이 잡은 쪽이 승리
+ */
 const TARGETS = [0, 1, 3, 5, 7, 9, 10, 15, 20];
+
+/** 목표 0개 대국에서 내가 둘 수 있는 수. (돌을 잡으면 빈칸이 다시 생겨 저절로는 끝나지 않는다) */
+export const turnLimit = (w: number, h: number) => Math.ceil(w * h * 0.75);
+/** 🏁 끝내기는 이만큼 둔 뒤부터 */
+const MIN_TURNS = 5;
 
 interface BoardSize {
   w: number;
@@ -50,20 +56,22 @@ const BOARDS: BoardSize[] = [
 
 const AI_LINES: Record<Level, { capture: string; lose: string; win: string }> = {
   turtle: { capture: '앗, 내가 잡았네? 엉금엉금~', lose: '우와, 너 정말 잘한다!', win: '헤헤, 내가 이겼다! 한 판 더 할래?' },
+  squirrel: { capture: '쪼르르! 도토리처럼 쏙!', lose: '어? 깜빡했다! 너 정말 잘하는걸!', win: '쪼르르~ 내가 이겼다! 또 하자!' },
   rabbit: { capture: '깡충! 잡았다!', lose: '으앙, 졌다! 너 진짜 대단해!', win: '깡충깡충! 다음엔 더 조심해 봐!' },
   tiger: { capture: '어흥! 잡았다!', lose: '어흥… 나를 이기다니! 바둑 왕이구나!', win: '어흥! 수를 미리 읽어 봐. 다시 도전!' },
 };
 
 export function PlayScreen({ progress, onProgress }: { progress: Progress; onProgress: (p: Progress) => void }) {
-  const [settings, setSettings] = useState<Settings | null>(null);
-  if (!settings) return <Setup progress={progress} onStart={setSettings} />;
-  return <Game key={JSON.stringify(settings)} settings={settings} onProgress={onProgress} onExit={() => setSettings(null)} />;
+  const [game, setGame] = useState<{ settings: Settings; resume?: GoSave } | null>(null);
+  if (!game) return <Setup progress={progress} onStart={(settings, resume) => setGame({ settings, resume })} />;
+  return <Game settings={game.settings} resume={game.resume} onProgress={onProgress} onExit={() => setGame(null)} />;
 }
 
-function Setup({ progress, onStart }: { progress: Progress; onStart: (s: Settings) => void }) {
+function Setup({ progress, onStart }: { progress: Progress; onStart: (s: Settings, resume?: GoSave) => void }) {
   const [level, setLevel] = useState<Level>('turtle');
   const [board, setBoard] = useState<BoardSize>(BOARDS[0]);
   const [target, setTarget] = useState<Settings['target']>(1);
+  const [saved] = useState(loadGo);
   return (
     <div className="screen">
       <Teacher text="누구랑 대국할까요? 나는 흑돌, AI 친구는 백돌! 흑이 먼저 둬요." />
@@ -101,7 +109,23 @@ function Setup({ progress, onStart }: { progress: Progress; onStart: (s: Setting
         </div>
       </div>
       </div>
-      <div className="row">
+      <div className="row start-row">
+        {saved && (
+          <button
+            className="btn big resume"
+            onClick={() =>
+              onStart(
+                { level: saved.level, target: saved.target, board: { w: saved.pos.w, h: saved.pos.h, label: `${saved.pos.w}줄` } },
+                saved,
+              )
+            }
+          >
+            ⏯️ 이어서 하기{' '}
+            <small>
+              {AI_INFO[saved.level].emoji} {saved.pos.w}줄
+            </small>
+          </button>
+        )}
         <button className="btn primary big" onClick={() => onStart({ level, board, target })}>
           대국 시작! ▶
         </button>
@@ -110,33 +134,40 @@ function Setup({ progress, onStart }: { progress: Progress; onStart: (s: Setting
   );
 }
 
-type Over = { winner: Color | null; reason: 'target' | 'nomoves' };
+type Over = { winner: Color | null };
 
 function Game({
   settings,
+  resume,
   onProgress,
   onExit,
 }: {
   settings: Settings;
+  resume?: GoSave;
   onProgress: (p: Progress) => void;
   onExit: () => void;
 }) {
   const { level, board, target } = settings;
   const { w, h } = board;
   const ai = AI_INFO[level];
-  const [pos, setPos] = useState<Position>(() => emptyPosition(w, h));
-  const [history, setHistory] = useState<Position[]>([]);
+  const [pos, setPos] = useState<Position>(() => resume?.pos ?? emptyPosition(w, h));
+  const [history, setHistory] = useState<Position[]>(resume?.history ?? []);
+  /** 내가 둔 수 */
+  const [turns, setTurns] = useState(resume?.turns ?? 0);
+  /** 놓기 전에 보여 주는 자리 (작은 칸을 손가락으로 누를 때) */
+  const [pending, setPending] = useState<number | null>(null);
   const [lastMove, setLastMove] = useState<number | null>(null);
   const [captured, setCaptured] = useState<CapturedStone[]>([]);
   const [animKey, setAnimKey] = useState(0);
   const [passes, setPasses] = useState(0);
   const [over, setOver] = useState<Over | null>(null);
   const [message, setMessage] = useState<string | null>(
-    target === 0 ? '끝까지 둬요! 더 많이 잡으면 이겨요.' : null,
+    resume ? '이어서 해 봐요! 내 돌은 흑돌이에요.' : target === 0 ? '돌을 더 많이 잡으면 이겨요!' : null,
   );
   const [hint, setHint] = useState<number | null>(null);
-  const [helper, setHelper] = useState(true);
+  const [helper, setHelper] = useState(resume?.helper ?? true);
   const recorded = useRef(false);
+  const limit = target === 0 ? turnLimit(w, h) : Infinity;
 
   const finish = (result: Over) => {
     setOver(result);
@@ -152,6 +183,20 @@ function Game({
     }
   };
 
+  /** 지금까지 잡은 돌 수로 승부 가리기 */
+  const finishByCount = (p: Position) => {
+    const b = p.captures[BLACK];
+    const wh = p.captures[WHITE];
+    finish({ winner: b === wh ? null : b > wh ? BLACK : WHITE });
+  };
+
+  // 자동 저장: 실수로 나가거나 새로고침해도 이어서 할 수 있게. 끝난 판은 지운다
+  useEffect(() => {
+    if (over) saveGo(null);
+    else if (turns > 0) saveGo({ level, target, helper, turns, pos, history });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pos, over, helper]);
+
   /** 한 수를 둔 뒤 공통 처리 */
   const applyMove = (from: Position, move: number, color: Color) => {
     const r = play(from, move, color);
@@ -160,6 +205,7 @@ function Game({
     setLastMove(move);
     setPasses(0);
     setHint(null);
+    setPending(null);
     sounds.stone(color === WHITE);
     if (r.captured.length) {
       setCaptured(r.captured.map((i) => ({ i, color: color === BLACK ? WHITE : BLACK })));
@@ -170,7 +216,7 @@ function Game({
       setCaptured([]);
     }
     if (target > 0 && r.pos.captures[color] >= target) {
-      finish({ winner: color, reason: 'target' });
+      finish({ winner: color });
     } else if (helper) {
       // 새로 단수가 된 돌이 있으면 소리로 알려 주기
       const newlyInAtari = (c: Color) => {
@@ -189,18 +235,14 @@ function Game({
     sounds.pass();
     setPasses(nextPasses);
     setLastMove(null);
-    if (nextPasses >= 2) {
-      const b = from.captures[BLACK];
-      const w = from.captures[WHITE];
-      finish({ winner: b === w ? null : b > w ? BLACK : WHITE, reason: 'nomoves' });
-    }
+    if (nextPasses >= 2) finishByCount(from);
   };
 
   // 대국 시작 소리
   useEffect(() => {
     sounds.start();
-    logEvent('start', level);
-  }, [level]);
+    if (!resume) logEvent('start', level);
+  }, [level, resume]);
 
   // AI 차례
   useEffect(() => {
@@ -219,9 +261,13 @@ function Game({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pos, over]);
 
-  // 내 차례인데 둘 곳이 없으면 쉬기
+  // 내 차례인데 정해진 수를 다 뒀으면 끝, 둘 곳이 없으면 쉬기
   useEffect(() => {
     if (over || pos.toPlay !== BLACK) return;
+    if (turns >= limit) {
+      const t = setTimeout(() => finishByCount(pos), 700);
+      return () => clearTimeout(t);
+    }
     if (legalMoves(pos, BLACK).length === 0) {
       const t = setTimeout(() => {
         setMessage('둘 곳이 없어서 한 번 쉬어요.');
@@ -232,13 +278,14 @@ function Game({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pos, over]);
 
-  const myTurn = !over && pos.toPlay === BLACK;
+  const myTurn = !over && pos.toPlay === BLACK && turns < limit;
 
   const onPlay = (i: number) => {
     if (!myTurn) return;
     const r = play(pos, i, BLACK);
     if (!r.ok) {
       sounds.wrong();
+      setPending(null);
       setMessage(
         r.reason === 'occupied'
           ? '거기는 이미 돌이 있어요.'
@@ -249,6 +296,7 @@ function Game({
       return;
     }
     setHistory((h) => [...h, pos]);
+    setTurns(turns + 1);
     applyMove(pos, i, BLACK);
     setMessage(r.captured.length ? '와! 잡았어요! 🎉' : null);
   };
@@ -257,6 +305,9 @@ function Game({
     if (!history.length) return;
     const prev = history[history.length - 1];
     setHistory((h) => h.slice(0, -1));
+    if (turns <= 1) saveGo(null);
+    setTurns(Math.max(0, turns - 1));
+    setPending(null);
     setPos(prev);
     setOver(null);
     setLastMove(null);
@@ -271,8 +322,23 @@ function Game({
     if (!myTurn) return;
     const m = chooseMove(pos, BLACK, 'tiger');
     setHint(m);
+    setPending(null);
     if (m !== null) sounds.hint();
     setMessage(m === null ? '둘 곳이 없어요.' : '노란 동그라미에 두면 좋아요!');
+  };
+
+  const pend = (i: number) => {
+    setPending(i);
+    sounds.tap();
+  };
+
+  const finishNow = () => {
+    if (!myTurn) return;
+    if (turns < MIN_TURNS) {
+      setMessage(`${MIN_TURNS - turns}번 더 두면 끝낼 수 있어요!`);
+      return;
+    }
+    finishByCount(pos);
   };
 
   // 도움말: 단수 알려 주기
@@ -286,10 +352,12 @@ function Game({
         : over.winner === WHITE
           ? `${ai.emoji} "${AI_LINES[level].win}"`
           : '비겼어요! 둘 다 잘했어요.';
-  } else if (message) status = message;
+  } else if (turns >= limit && pos.toPlay === BLACK) status = '다 뒀어요! 누가 많이 잡았을까요?';
+  else if (message) status = message;
   else if (!myTurn) status = `${ai.emoji} ${ai.name}가 생각 중이에요…`;
   else if (helper && myAtari.length) status = '⚠️ 내 돌이 단수예요! 빨간 돌을 이어서 도망가요!';
   else if (helper && aiAtari.length) status = '👀 백돌이 단수예요! 잡을 수 있어요!';
+  else if (target === 0) status = `내 차례예요. ${limit - turns}번 더 둘 수 있어요.`;
   else status = '내 차례예요. 어디에 둘까요?';
 
   const marks: Record<number, MarkKind> = {};
@@ -339,6 +407,8 @@ function Game({
           captured={captured}
           animKey={animKey}
           marks={marks}
+          pending={pending}
+          onPend={pend}
         />
         {over?.winner === BLACK && <Confetti />}
       </div>
@@ -354,6 +424,9 @@ function Game({
                 logEvent('start', level);
                 setPos(emptyPosition(w, h));
                 setHistory([]);
+                setTurns(0);
+                setPending(null);
+                setHint(null);
                 setOver(null);
                 setLastMove(null);
                 setCaptured([]);
@@ -367,6 +440,8 @@ function Game({
               ⚙️ 상대 바꾸기
             </button>
           </>
+        ) : pending !== null && myTurn ? (
+          <PlaceButtons onPlace={() => onPlay(pending)} onCancel={() => setPending(null)} />
         ) : (
           <>
             <button className="btn" onClick={showHint} disabled={!myTurn}>
@@ -378,6 +453,11 @@ function Game({
             <button className={`btn ${helper ? 'on' : ''}`} onClick={() => setHelper((h) => !h)}>
               {helper ? '🛟 도우미 ON' : '🛟 도우미 OFF'}
             </button>
+            {target === 0 && (
+              <button className="btn" onClick={finishNow} disabled={!myTurn}>
+                🏁 끝내기
+              </button>
+            )}
             <button className="btn" onClick={onExit}>
               ⚙️ 그만
             </button>
@@ -385,6 +465,20 @@ function Game({
         )}
       </div>
     </div>
+  );
+}
+
+/** 작은 칸에서 자리를 고른 뒤 보이는 버튼 (바둑·오목 공용) */
+export function PlaceButtons({ onPlace, onCancel }: { onPlace: () => void; onCancel: () => void }) {
+  return (
+    <>
+      <button className="btn primary big place" onClick={onPlace}>
+        ✅ 여기에 놓기
+      </button>
+      <button className="btn big" onClick={onCancel}>
+        취소
+      </button>
+    </>
   );
 }
 

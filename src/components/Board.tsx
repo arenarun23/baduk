@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { Cell, Color, MarkKind } from '../engine/go';
 
 const CELL = 100;
 const PAD = 64;
 const STONE_R = 46;
+/** 한 칸이 이보다 작으면(px) 손가락으로 한 번에 놓지 않고, 자리를 먼저 보여 준 뒤 놓는다 */
+const SMALL_CELL_PX = 26;
 
 /** 화점(별 자리): 7줄은 가운데, 9줄 이상은 네 귀(가장자리에서 2~3줄 안)와 가운데(홀수 줄일 때), 17줄 이상 홀수 판은 변 가운데도 */
 function starPoints(w: number, h: number): [number, number][] {
@@ -45,6 +47,10 @@ interface Props {
   ghost?: Color;
   /** 반짝이는 노란 테두리를 칠 돌들 (오목에서 이긴 줄) */
   highlight?: number[];
+  /** 놓기 전에 보여 주는 자리 (작은 칸을 손가락으로 누를 때) */
+  pending?: number | null;
+  /** 있으면 작은 칸에서 '자리 보기 → 놓기' 두 단계로 동작 */
+  onPend?: (i: number) => void;
 }
 
 /**
@@ -124,8 +130,15 @@ export function Board({
   disabled = false,
   ghost = 1,
   highlight = [],
+  pending = null,
+  onPend,
 }: Props) {
   const [hover, setHover] = useState<number | null>(null);
+  const svg = useRef<SVGSVGElement>(null);
+  /** 지금 손가락 두 단계 놓기 중인지 (뒤따라오는 click 은 무시) */
+  const touching = useRef(false);
+  /** 보여 준 자리를 다시 누른 상태: 떼면 놓는다 */
+  const armed = useRef<{ x: number; y: number } | null>(null);
   const emoji = useEmojiStones();
   const spanX = (w - 1) * CELL;
   const spanY = (h - 1) * CELL;
@@ -134,10 +147,53 @@ export function Board({
   const pt = (i: number) => ({ x: PAD + (i % w) * CELL, y: PAD + Math.floor(i / w) * CELL });
   const dangerSet = new Set(danger);
   const interactive = !!onPlay && !disabled;
+  const shown = interactive ? pending : null;
+
+  /** 화면 좌표에서 가장 가까운 교차점 */
+  const indexAt = (e: React.PointerEvent): number | null => {
+    const m = svg.current?.getScreenCTM();
+    if (!m) return null;
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
+    const clamp = (v: number, n: number) => Math.max(0, Math.min(n - 1, Math.round((v - PAD) / CELL)));
+    return clamp(p.y, h) * w + clamp(p.x, w);
+  };
+  const needsPreview = (e: React.PointerEvent) => {
+    const m = svg.current?.getScreenCTM();
+    // 두 손가락으로 확대해서 칸이 커졌으면 바로 놓기
+    return e.pointerType !== 'mouse' && !!m && m.a * CELL * (window.visualViewport?.scale ?? 1) < SMALL_CELL_PX;
+  };
+  const onDown = (e: React.PointerEvent) => {
+    touching.current = false;
+    armed.current = null;
+    if (!interactive || !onPend || !e.isPrimary || !needsPreview(e)) return;
+    touching.current = true;
+    const i = indexAt(e);
+    if (i === null) return;
+    if (i === pending) armed.current = { x: e.clientX, y: e.clientY };
+    else if (cells[i] === 0) onPend(i);
+  };
+  const onMove = (e: React.PointerEvent) => {
+    if (!touching.current || !interactive || !onPend || !e.isPrimary) return;
+    const a = armed.current;
+    if (a && Math.hypot(e.clientX - a.x, e.clientY - a.y) < 14) return; // 살짝 흔들린 것은 누르기로
+    armed.current = null;
+    const i = indexAt(e);
+    if (i !== null && i !== pending && cells[i] === 0) onPend(i);
+  };
+  const onUp = () => {
+    if (armed.current && pending !== null) onPlay?.(pending);
+    armed.current = null;
+  };
 
   return (
     <svg
+      ref={svg}
       className={`board ${interactive ? 'interactive' : ''}`}
+      style={onPend ? { touchAction: 'pinch-zoom' } : undefined}
+      onPointerDown={onDown}
+      onPointerMove={onMove}
+      onPointerUp={onUp}
+      onPointerCancel={() => (armed.current = null)}
       viewBox={`0 0 ${fullX} ${fullY}`}
       role="grid"
       aria-label={w === h ? `${w}줄 바둑판` : `가로 ${w}줄 세로 ${h}줄 바둑판`}
@@ -224,6 +280,16 @@ export function Board({
         <circle {...(({ x, y }) => ({ cx: x, cy: y }))(pt(hover))} r={STONE_R} className={`ghost ghost-${ghost}`} />
       )}
 
+      {/* 놓기 전에 보여 주는 자리: 손가락에 가려도 보이게 가로·세로 줄 전체를 표시 */}
+      {shown !== null && (
+        <g className="pending">
+          <line x1={PAD / 4} x2={fullX - PAD / 4} y1={pt(shown).y} y2={pt(shown).y} />
+          <line y1={PAD / 4} y2={fullY - PAD / 4} x1={pt(shown).x} x2={pt(shown).x} />
+          <circle cx={pt(shown).x} cy={pt(shown).y} r={STONE_R} className={`ghost pending-stone ghost-${ghost}`} />
+          <circle cx={pt(shown).x} cy={pt(shown).y} r={STONE_R + 14} className="pending-ring" />
+        </g>
+      )}
+
       {/* 누르는 곳 (손가락으로 누르기 좋게 크게) */}
       {interactive &&
         cells.map((_, i) => {
@@ -240,7 +306,7 @@ export function Board({
               aria-label={`왼쪽에서 ${(i % w) + 1}번째, 위에서 ${Math.floor(i / w) + 1}번째`}
               onPointerEnter={(e) => e.pointerType === 'mouse' && setHover(i)}
               onPointerLeave={() => setHover((h) => (h === i ? null : h))}
-              onClick={() => onPlay?.(i)}
+              onClick={() => !touching.current && onPlay?.(i)}
             />
           );
         })}

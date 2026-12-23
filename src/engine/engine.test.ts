@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BLACK, WHITE, emptyPosition, getGroup, legalMoves, neighbors, parseRows, play, toIndex } from './go';
-import { canCapture, chooseMove, type Level } from './ai';
+import { LEVELS, canCapture, chooseMove, type Level } from './ai';
 import { lessons } from '../data/lessons';
 import { quiz } from '../data/quiz';
 import { countAnswer, defaultChoices, oxAnswer, solutions, type Step } from '../data/steps';
@@ -90,7 +90,7 @@ describe('rectangular boards (14×15)', () => {
 
   it('every AI plays legal moves on 12×12, 14×15, 17×17, 19×19 and 24×24', () => {
     for (const [w, h] of [[12, 12], [14, 15], [17, 17], [19, 19], [24, 24]]) {
-      for (const level of ['turtle', 'rabbit', 'tiger'] as Level[]) {
+      for (const level of LEVELS) {
         const rng = seeded(w * 31 + h);
         let pos = emptyPosition(w, h);
         for (let t = 0; t < 30; t++) {
@@ -129,7 +129,7 @@ describe('ladder reading', () => {
 });
 
 describe('ai', () => {
-  const levels: Level[] = ['turtle', 'rabbit', 'tiger'];
+  const levels = LEVELS;
 
   it('always returns a legal move or passes', () => {
     for (const level of levels) {

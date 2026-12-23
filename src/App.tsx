@@ -89,8 +89,8 @@ function Home({ progress }: { progress: Progress }) {
   const lessonCount = progress.lessonsDone.length;
   const quizStars =
     progress.quizBest === null ? null : starsFor(progress.quizBest, progress.quizTotal || quiz.length);
-  const totalWins = progress.wins.turtle + progress.wins.rabbit + progress.wins.tiger;
-  const omokWins = progress.omokWins.turtle + progress.omokWins.rabbit + progress.omokWins.tiger;
+  const totalWins = Object.values(progress.wins).reduce((a, b) => a + b, 0);
+  const omokWins = Object.values(progress.omokWins).reduce((a, b) => a + b, 0);
   const greeting =
     lessonCount === 0
       ? '안녕! 나는 판다 선생님이야. 같이 바둑을 배워 볼까? 먼저 "배우기"부터 시작해 봐!'
@@ -132,7 +132,7 @@ function Home({ progress }: { progress: Progress }) {
         <button className="menu-card play" onClick={() => go('/play')}>
           <span className="menu-emoji">🎮</span>
           <span className="menu-title">AI와 대국</span>
-          <span className="menu-sub">🐢 🐰 🐯 친구들과 따먹기 바둑</span>
+          <span className="menu-sub">🐢 🐿️ 🐰 🐯 친구들과 따먹기 바둑</span>
           <span className="menu-badge">{totalWins > 0 ? `🏅 ${totalWins}번 이겼어요` : '첫 승리에 도전!'}</span>
         </button>
         <button className="menu-card omok" onClick={() => go('/omok')}>
