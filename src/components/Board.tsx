@@ -47,6 +47,9 @@ interface Props {
   ghost?: Color;
   /** 반짝이는 노란 테두리를 칠 돌들 (오목에서 이긴 줄) */
   highlight?: number[];
+  /** 계가: 각 색의 집 자리와 죽은 돌 */
+  territory?: Record<Color, number[]>;
+  dead?: number[];
   /** 놓기 전에 보여 주는 자리 (작은 칸을 손가락으로 누를 때) */
   pending?: number | null;
   /** 있으면 작은 칸에서 '자리 보기 → 놓기' 두 단계로 동작 */
@@ -130,6 +133,8 @@ export function Board({
   disabled = false,
   ghost = 1,
   highlight = [],
+  territory,
+  dead = [],
   pending = null,
   onPend,
 }: Props) {
@@ -261,7 +266,7 @@ export function Board({
         if (c === 0) return null;
         const { x, y } = pt(i);
         return (
-          <g key={`s${i}-${c}`} className="stone-in">
+          <g key={`s${i}-${c}`} className="stone-in" opacity={dead.includes(i) ? 0.4 : undefined}>
             <Stone x={x} y={y} black={c === 1} shadow emoji={emoji} />
             {lastMove === i && <circle cx={x} cy={y} r="12" className={c === 1 ? 'last-on-black' : 'last-on-white'} />}
             {dangerSet.has(i) && <circle cx={x} cy={y} r={STONE_R + 5} className="danger-ring" />}
@@ -270,6 +275,21 @@ export function Board({
           </g>
         );
       })}
+
+      {/* 계가: 집 자리에 그 색의 작은 네모 (삼성 인터넷은 색이 뒤집히지 않게 이모지) */}
+      {territory &&
+        ([1, 2] as Color[]).flatMap((c) =>
+          territory[c].map((i) => {
+            const { x, y } = pt(i);
+            return emoji ? (
+              <text key={`t${i}`} x={x} y={y} textAnchor="middle" dominantBaseline="central" fontSize="40">
+                {c === 1 ? '⚫' : '⚪'}
+              </text>
+            ) : (
+              <rect key={`t${i}`} x={x - 17} y={y - 17} width="34" height="34" rx="6" className={c === 1 ? 'terr-black' : 'terr-white'} />
+            );
+          }),
+        )}
 
       {/* 잡혀서 사라지는 돌 */}
       {captured.map(({ i, color }) => {

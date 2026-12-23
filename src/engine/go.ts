@@ -150,29 +150,6 @@ export function legalMoves(pos: Position, color: Color = pos.toPlay): number[] {
   return out;
 }
 
-/**
- * 접바둑에서 흑이 미리 놓는 자리: 네 귀 → 가운데 → 네 변 순서 (실제 바둑의 화점 자리와 같은 방식)
- */
-export function handicapPoints(w: number, h: number, n: number): number[] {
-  const m = Math.min(w, h);
-  const e = m >= 12 ? 3 : m >= 7 ? 2 : 1;
-  const cx = Math.floor(w / 2);
-  const cy = Math.floor(h / 2);
-  const at = (x: number, y: number) => y * w + x;
-  const corners = [at(w - 1 - e, e), at(e, h - 1 - e), at(w - 1 - e, h - 1 - e), at(e, e)];
-  const center = at(cx, cy);
-  const sides = [at(e, cy), at(w - 1 - e, cy), at(cx, e), at(cx, h - 1 - e)];
-  const pts = n <= 4 ? corners.slice(0, n) : [...corners, center, ...sides].slice(0, n);
-  return [...new Set(pts)];
-}
-
-/** 접바둑 시작 판: 흑돌을 미리 놓고 백이 먼저 둔다. 0개면 빈 판(흑 먼저) */
-export function handicapPosition(w: number, h: number, n: number): Position {
-  const pos = emptyPosition(w, h, n > 0 ? WHITE : BLACK);
-  for (const i of handicapPoints(w, h, n)) pos.cells[i] = BLACK;
-  return pos;
-}
-
 /** 한 색 돌(과 판 끝)로만 둘러싸인 빈 곳들 = 그 색의 집. 돌이 하나도 닿지 않는 빈 판은 집이 아님 */
 export function houses(pos: Position, color: Color): number[][] {
   const seen = new Set<number>();
