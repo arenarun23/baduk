@@ -4,8 +4,8 @@
   --ink: #3b2a1a;
   --ink-soft: #7a6450;
   --card: #ffffff;
-  --primary: #ff8a3d;
-  --primary-dark: #e86a1a;
+  --primary: #e2620c; /* 흰 글자와 대비 3 이상 */
+  --primary-dark: #b04a05;
   --green: #3cb371;
   --red: #ef5350;
   --blue: #3d8bff;
@@ -1027,4 +1027,18 @@ button {
 }
 @media (max-width: 359px) {
   .step:has(.choices) { --reserve: 525px; --min-board: 150px; }
+}
+
+.pills.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 359px) {
+  .pills.two .pill { font-size: 13px; }
+}
+/* 폰 가로: 고르기가 세 줄이 되어 AI 카드를 낮게 */
+@media (min-aspect-ratio: 5/4) and (max-height: 480px) {
+  .ai-card { padding: 4px 6px; gap: 0; }
+  .ai-emoji { font-size: 24px; }
+  .ai-card .ai-desc { display: none; }
+  .screen { gap: 6px; }
+  .start-row .btn.big { padding: 7px 18px; }
+  .option-row .pill { min-height: 36px; }
 }

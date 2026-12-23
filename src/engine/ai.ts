@@ -266,6 +266,16 @@ export function chooseMove(
   }
 }
 
+/** 봐주기를 켰을 때 AI 가 깜빡하고 아무 데나 두는 비율 */
+export const EASY_RATE = 0.3;
+
+/** 봐주기: 가끔 깜빡하는 AI. (호랑이도 이길 수 있게) */
+export function chooseEasyMove(pos: Position, color: Color, level: Level, rng: Rng = Math.random): number | null {
+  if (rng() >= EASY_RATE) return chooseMove(pos, color, level, rng);
+  const moves = legalMoves(pos, color);
+  return moves.length ? pick(moves, rng) : null;
+}
+
 export const AI_INFO: Record<Level, { name: string; emoji: string; desc: string }> = {
   turtle: { name: '아기 거북이', emoji: '🐢', desc: '느릿느릿, 처음 하는 친구에게 딱!' },
   squirrel: { name: '날쌘 다람쥐', emoji: '🐿️', desc: '잘 두다가도 자주 깜빡해요.' },

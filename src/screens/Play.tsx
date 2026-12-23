@@ -11,7 +11,7 @@ import {
   type MarkKind,
   type Position,
 } from '../engine/go';
-import { AI_INFO, LEVELS, chooseMove, type Level } from '../engine/ai';
+import { AI_INFO, LEVELS, chooseEasyMove, chooseMove, type Level } from '../engine/ai';
 import { Board, StoneIcon, type CapturedStone } from '../components/Board';
 import { Teacher } from '../components/Teacher';
 import { saveProgress, type Progress } from '../lib/progress';
@@ -23,6 +23,8 @@ interface Settings {
   level: Level;
   board: BoardSize;
   target: number;
+  /** 봐주기: AI 가 가끔(30%) 깜빡하고 아무 데나 둠 */
+  easy: boolean;
 }
 
 /**
@@ -33,8 +35,8 @@ const TARGETS = [0, 1, 3, 5, 7, 9, 10, 15, 20];
 
 /** 목표 0개 대국에서 내가 둘 수 있는 수. (돌을 잡으면 빈칸이 다시 생겨 저절로는 끝나지 않는다) */
 export const turnLimit = (w: number, h: number) => Math.ceil(w * h * 0.75);
-/** 🏁 끝내기는 이만큼 둔 뒤부터 */
-const MIN_TURNS = 5;
+/** 🏁 끝내기는 정해진 수의 절반을 둔 뒤부터 (한 개 앞섰을 때 바로 끝내고 이기지 않게) */
+export const minTurns = (w: number, h: number) => Math.ceil(turnLimit(w, h) / 2);
 
 interface BoardSize {
   w: number;
@@ -71,6 +73,7 @@ function Setup({ progress, onStart }: { progress: Progress; onStart: (s: Setting
   const [level, setLevel] = useState<Level>('turtle');
   const [board, setBoard] = useState<BoardSize>(BOARDS[0]);
   const [target, setTarget] = useState<Settings['target']>(1);
+  const [easy, setEasy] = useState(false);
   const [saved] = useState(loadGo);
   return (
     <div className="screen">
@@ -108,6 +111,16 @@ function Setup({ progress, onStart }: { progress: Progress; onStart: (s: Setting
           ))}
         </div>
       </div>
+      <div className="option-row">
+        <span className="option-label">봐주기</span>
+        <div className="pills two">
+          {[false, true].map((v) => (
+            <button key={String(v)} className={`pill ${easy === v ? 'on' : ''}`} onClick={() => setEasy(v)}>
+              {v ? '🤲 해 주세요' : '안 해도 돼요'}
+            </button>
+          ))}
+        </div>
+      </div>
       </div>
       <div className="row start-row">
         {saved && (
@@ -115,7 +128,7 @@ function Setup({ progress, onStart }: { progress: Progress; onStart: (s: Setting
             className="btn big resume"
             onClick={() =>
               onStart(
-                { level: saved.level, target: saved.target, board: { w: saved.pos.w, h: saved.pos.h, label: `${saved.pos.w}줄` } },
+                { level: saved.level, target: saved.target, easy: saved.easy, board: { w: saved.pos.w, h: saved.pos.h, label: `${saved.pos.w}줄` } },
                 saved,
               )
             }
@@ -126,7 +139,7 @@ function Setup({ progress, onStart }: { progress: Progress; onStart: (s: Setting
             </small>
           </button>
         )}
-        <button className="btn primary big" onClick={() => onStart({ level, board, target })}>
+        <button className="btn primary big" onClick={() => onStart({ level, board, target, easy })}>
           대국 시작! ▶
         </button>
       </div>
@@ -147,7 +160,7 @@ function Game({
   onProgress: (p: Progress) => void;
   onExit: () => void;
 }) {
-  const { level, board, target } = settings;
+  const { level, board, target, easy } = settings;
   const { w, h } = board;
   const ai = AI_INFO[level];
   const [pos, setPos] = useState<Position>(() => resume?.pos ?? emptyPosition(w, h));
@@ -193,7 +206,7 @@ function Game({
   // 자동 저장: 실수로 나가거나 새로고침해도 이어서 할 수 있게. 끝난 판은 지운다
   useEffect(() => {
     if (over) saveGo(null);
-    else if (turns > 0) saveGo({ level, target, helper, turns, pos, history });
+    else if (turns > 0) saveGo({ level, target, helper, easy, turns, pos, history });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pos, over, helper]);
 
@@ -248,7 +261,7 @@ function Game({
   useEffect(() => {
     if (over || pos.toPlay !== WHITE) return;
     const t = setTimeout(() => {
-      const m = chooseMove(pos, WHITE, level);
+      const m = (easy ? chooseEasyMove : chooseMove)(pos, WHITE, level);
       if (m === null) {
         setMessage(`${ai.emoji} 둘 곳이 없어서 한 번 쉴게!`);
         doPass(pos);
@@ -334,8 +347,9 @@ function Game({
 
   const finishNow = () => {
     if (!myTurn) return;
-    if (turns < MIN_TURNS) {
-      setMessage(`${MIN_TURNS - turns}번 더 두면 끝낼 수 있어요!`);
+    const min = minTurns(w, h);
+    if (turns < min) {
+      setMessage(`${min - turns}번 더 두면 끝낼 수 있어요!`);
       return;
     }
     finishByCount(pos);
