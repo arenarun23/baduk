@@ -1,32 +1,34 @@
 import { useEffect, useRef, useState } from 'react';
 import { BLACK, WHITE, type Cell, type Color, type MarkKind } from '../engine/go';
-import { AI_INFO, type Level } from '../engine/ai';
+import { AI_INFO, LEVELS, type Level } from '../engine/ai';
 import { OMOK_AI_DESC, OMOK_SIZE, chooseOmokMove, winningLine, winningMoves } from '../engine/omok';
 import { Board, StoneIcon } from '../components/Board';
 import { Teacher } from '../components/Teacher';
 import { saveProgress, type Progress } from '../lib/progress';
 import { sounds } from '../lib/sound';
 import { logEvent } from '../lib/log';
-import { Confetti } from './Play';
+import { loadOmok, saveOmok, type OmokSave } from '../lib/save';
+import { Confetti, PlaceButtons } from './Play';
 
 const D = { w: OMOK_SIZE, h: OMOK_SIZE };
-const LEVELS: Level[] = ['turtle', 'rabbit', 'tiger'];
 const RULE = '가로·세로·대각선으로 내 돌 5개를 먼저 나란히 놓으면 이겨요!';
 
 const LINES: Record<Level, { win: string; lose: string }> = {
   turtle: { win: '헤헤, 내가 5개 만들었다! 한 판 더 할래?', lose: '우와, 5개를 만들었네! 정말 잘한다!' },
+  squirrel: { win: '쪼르르~ 5개 완성! 또 하자!', lose: '어? 깜빡했다! 너 정말 잘하는걸!' },
   rabbit: { win: '깡충! 내가 먼저 5개! 백돌 4개는 꼭 막아 봐!', lose: '으앙, 졌다! 너 오목 잘하는구나!' },
   tiger: { win: '어흥! 3개가 열려 있을 때부터 막아야 해!', lose: '어흥… 나를 이기다니! 오목 왕이구나!' },
 };
 
 export function OmokScreen({ progress, onProgress }: { progress: Progress; onProgress: (p: Progress) => void }) {
-  const [level, setLevel] = useState<Level | null>(null);
-  if (!level) return <Setup progress={progress} onStart={setLevel} />;
-  return <Game key={level} level={level} onProgress={onProgress} onExit={() => setLevel(null)} />;
+  const [game, setGame] = useState<{ level: Level; resume?: OmokSave } | null>(null);
+  if (!game) return <Setup progress={progress} onStart={(level, resume) => setGame({ level, resume })} />;
+  return <Game level={game.level} resume={game.resume} onProgress={onProgress} onExit={() => setGame(null)} />;
 }
 
-function Setup({ progress, onStart }: { progress: Progress; onStart: (l: Level) => void }) {
+function Setup({ progress, onStart }: { progress: Progress; onStart: (l: Level, resume?: OmokSave) => void }) {
   const [level, setLevel] = useState<Level>('turtle');
+  const [saved] = useState(() => loadOmok(D.w * D.h));
   return (
     <div className="screen">
       <Teacher text={`오목 놀이! ${RULE} 나는 흑돌, 흑이 먼저 둬요.`} />
@@ -40,7 +42,12 @@ function Setup({ progress, onStart }: { progress: Progress; onStart: (l: Level) 
           </button>
         ))}
       </div>
-      <div className="row">
+      <div className="row start-row">
+        {saved && (
+          <button className="btn big resume" onClick={() => onStart(saved.level, saved)}>
+            ⏯️ 이어서 하기 <small>{AI_INFO[saved.level].emoji}</small>
+          </button>
+        )}
         <button className="btn primary big" onClick={() => onStart(level)}>
           오목 시작! ▶
         </button>
@@ -53,22 +60,30 @@ type Over = { winner: Color | null; line: number[] };
 
 const emptyCells = (): Cell[] => new Array<Cell>(D.w * D.h).fill(0);
 
-function Game({ level, onProgress, onExit }: { level: Level; onProgress: (p: Progress) => void; onExit: () => void }) {
+function Game({ level, resume, onProgress, onExit }: { level: Level; resume?: OmokSave; onProgress: (p: Progress) => void; onExit: () => void }) {
   const ai = AI_INFO[level];
-  const [cells, setCells] = useState<Cell[]>(emptyCells);
-  const [toPlay, setToPlay] = useState<Color>(BLACK);
-  const [history, setHistory] = useState<Cell[][]>([]);
+  const [cells, setCells] = useState<Cell[]>(() => resume?.cells ?? emptyCells());
+  const [toPlay, setToPlay] = useState<Color>(resume?.toPlay ?? BLACK);
+  const [history, setHistory] = useState<Cell[][]>(resume?.history ?? []);
+  const [pending, setPending] = useState<number | null>(null);
   const [lastMove, setLastMove] = useState<number | null>(null);
   const [over, setOver] = useState<Over | null>(null);
   const [hint, setHint] = useState<number | null>(null);
-  const [helper, setHelper] = useState(true);
-  const [message, setMessage] = useState<string | null>(null);
+  const [helper, setHelper] = useState(resume?.helper ?? true);
+  const [message, setMessage] = useState<string | null>(resume ? '이어서 해 봐요! 내 돌은 흑돌이에요.' : null);
   const recorded = useRef(false);
 
   useEffect(() => {
     sounds.start();
-    logEvent('start', `omok-${level}`);
-  }, [level]);
+    if (!resume) logEvent('start', `omok-${level}`);
+  }, [level, resume]);
+
+  // 자동 저장 (끝난 판은 지움)
+  useEffect(() => {
+    if (over) saveOmok(null);
+    else if (cells.some((c) => c !== 0)) saveOmok({ level, helper, toPlay, cells, history });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cells, toPlay, over, helper]);
 
   const finish = (result: Over) => {
     setOver(result);
@@ -88,6 +103,7 @@ function Game({ level, onProgress, onExit }: { level: Level; onProgress: (p: Pro
     setCells(next);
     setLastMove(m);
     setHint(null);
+    setPending(null);
     sounds.stone(color === WHITE);
     const line = winningLine(next, D, m);
     if (line) return finish({ winner: color, line });
@@ -128,6 +144,8 @@ function Game({ level, onProgress, onExit }: { level: Level; onProgress: (p: Pro
 
   const undo = () => {
     if (!history.length || !myTurn) return;
+    if (history.length === 1) saveOmok(null);
+    setPending(null);
     setCells(history[history.length - 1]);
     setHistory((h) => h.slice(0, -1));
     setLastMove(null);
@@ -140,6 +158,7 @@ function Game({ level, onProgress, onExit }: { level: Level; onProgress: (p: Pro
     if (!myTurn) return;
     const m = chooseOmokMove(cells, D, BLACK, 'tiger');
     setHint(m);
+    setPending(null);
     if (m !== null) sounds.hint();
     setMessage('노란 동그라미에 두면 좋아요!');
   };
@@ -153,6 +172,7 @@ function Game({ level, onProgress, onExit }: { level: Level; onProgress: (p: Pro
     setHistory([]);
     setLastMove(null);
     setOver(null);
+    setPending(null);
     setHint(null);
     setMessage(null);
   };
@@ -205,6 +225,11 @@ function Game({ level, onProgress, onExit }: { level: Level; onProgress: (p: Pro
           lastMove={lastMove}
           marks={marks}
           highlight={over?.line ?? []}
+          pending={pending}
+          onPend={(i) => {
+            setPending(i);
+            sounds.tap();
+          }}
         />
         {over?.winner === BLACK && <Confetti />}
       </div>
@@ -219,6 +244,8 @@ function Game({ level, onProgress, onExit }: { level: Level; onProgress: (p: Pro
               ⚙️ 상대 바꾸기
             </button>
           </>
+        ) : pending !== null && myTurn ? (
+          <PlaceButtons onPlace={() => onPlay(pending)} onCancel={() => setPending(null)} />
         ) : (
           <>
             <button className="btn" onClick={showHint} disabled={!myTurn}>

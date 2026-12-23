@@ -103,6 +103,7 @@ const pick = <T,>(arr: T[], rng: Rng): T => arr[Math.floor(rng() * arr.length)];
 /**
  * AI 의 다음 수 (둘 곳이 없으면 null)
  * 🐢 거북이: 자주 아무 데나, 이길 수 있을 때도 가끔 놓침
+ * 🐿️ 다람쥐: 이기는 수·막는 수를 보지만 가끔 깜빡하고, 자주 아무 데나
  * 🐰 토끼: 이기는 수·막는 수는 보고, 나머지는 점수 위쪽에서 골고루
  * 🐯 호랑이: 공격·수비 점수를 꼼꼼히 계산해 가장 좋은 곳
  */
@@ -117,12 +118,16 @@ export function chooseOmokMove(cells: Cell[], d: Dims, color: Color, level: Leve
     if (win.length && rng() < 0.6) return pick(win, rng);
     if (block.length && rng() < 0.4) return pick(block, rng);
     if (rng() < 0.55) return pick(cands, rng);
+  } else if (level === 'squirrel') {
+    if (win.length && rng() < 0.85) return pick(win, rng);
+    if (block.length && rng() < 0.7) return pick(block, rng);
+    if (rng() < 0.25) return pick(cands, rng);
   } else {
     if (win.length) return pick(win, rng);
     if (block.length && (level === 'tiger' || rng() < 0.9)) return pick(block, rng);
   }
 
-  const defense = level === 'tiger' ? 0.95 : level === 'rabbit' ? 0.7 : 0.4;
+  const defense = level === 'tiger' ? 0.95 : level === 'rabbit' ? 0.7 : level === 'squirrel' ? 0.55 : 0.4;
   const scored = cands
     .map((m) => ({
       m,
@@ -131,12 +136,13 @@ export function chooseOmokMove(cells: Cell[], d: Dims, color: Color, level: Leve
     .sort((a, b) => b.s - a.s);
   if (level === 'tiger') return scored[0].m;
   // 토끼·거북이: 위쪽 몇 개 중에서 고르기 (실수할 여지)
-  const top = scored.slice(0, level === 'rabbit' ? 3 : 6);
+  const top = scored.slice(0, level === 'rabbit' ? 3 : level === 'squirrel' ? 4 : 6);
   return pick(top, rng).m;
 }
 
 export const OMOK_AI_DESC: Record<Level, string> = {
   turtle: '느릿느릿, 오목 처음 하는 친구에게 딱!',
+  squirrel: '잘 두다가도 가끔 깜빡해요.',
   rabbit: '4개가 되면 막아요. 조심조심!',
   tiger: '공격도 수비도 잘해요. 진짜 도전!',
 };

@@ -971,3 +971,37 @@ button {
 @media (max-width: 340px) {
   .logo { font-size: 16px; }
 }
+
+/* 작은 칸을 손가락으로 누를 때: 놓기 전에 자리를 보여 줌 */
+.pending { pointer-events: none; }
+.pending line { stroke: #d9480f; stroke-width: 9; opacity: 0.75; }
+.pending-stone.ghost-1 { opacity: 0.75; }
+.pending-ring { fill: none; stroke: #d9480f; stroke-width: 12; }
+.btn.place { animation: glow 1.2s ease-in-out infinite; }
+
+/* AI 친구 4명: 세로 화면은 2×2, 가로 화면은 한 줄 */
+.ai-cards { grid-template-columns: repeat(2, 1fr); }
+@media (min-aspect-ratio: 5/4) {
+  .ai-cards { grid-template-columns: repeat(4, 1fr); }
+}
+@media (max-width: 520px) {
+  .ai-card { grid-template-columns: 40px 1fr; column-gap: 6px; padding: 8px; }
+  .ai-card .ai-emoji { font-size: 32px; }
+  .ai-name { font-size: 18px; word-break: keep-all; }
+  .ai-desc { font-size: 13px; }
+  .ai-wins { font-size: 13px; }
+}
+
+/* 이어서 하기 + 시작 버튼 */
+.btn.resume { background: var(--tint-on); white-space: nowrap; }
+.btn.resume small { font-size: 0.8em; }
+@media (max-width: 520px) {
+  .start-row { flex-wrap: nowrap; gap: 8px; }
+  .start-row .btn.big { font-size: 17px; padding: 12px 14px; white-space: nowrap; }
+}
+/* 아주 좁은 폰: 대국 버튼 5개가 두 줄에 */
+@media (max-width: 359px) {
+  .game { --reserve: 380px; }
+  .game-actions { gap: 6px; }
+  .game-actions .btn { font-size: 14px; padding: 9px 10px; }
+}

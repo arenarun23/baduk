@@ -1,4 +1,4 @@
-// 인공지능 상대: 🐢 거북이(쉬움) · 🐰 토끼(보통) · 🐯 호랑이(어려움)
+// 인공지능 상대: 🐢 거북이(쉬움) · 🐿️ 다람쥐(조금 쉬움) · 🐰 토끼(보통) · 🐯 호랑이(어려움)
 import {
   allGroups,
   getGroup,
@@ -11,7 +11,9 @@ import {
   type Position,
 } from './go';
 
-export type Level = 'turtle' | 'rabbit' | 'tiger';
+export type Level = 'turtle' | 'squirrel' | 'rabbit' | 'tiger';
+/** 쉬운 순서 */
+export const LEVELS: Level[] = ['turtle', 'squirrel', 'rabbit', 'tiger'];
 type Rng = () => number;
 
 const pick = <T,>(arr: T[], rng: Rng): T => arr[Math.floor(rng() * arr.length)];
@@ -115,6 +117,15 @@ function turtleMove(pos: Position, color: Color, rng: Rng): number | null {
   const caps = captureMoves(pos, color);
   if (caps.length && rng() < 0.35) return pick(caps, rng).move;
   return pick(moves, rng);
+}
+
+// ---------- 🐿️ 다람쥐 ----------
+
+/** 절반은 토끼처럼(잡기·도망·단수), 절반은 아무 데나: 거북이를 이긴 아이가 토끼 전에 만나는 상대 */
+function squirrelMove(pos: Position, color: Color, rng: Rng): number | null {
+  if (rng() < 0.5) return rabbitMove(pos, color, rng);
+  const moves = legalMoves(pos, color);
+  return moves.length ? pick(moves, rng) : null;
 }
 
 // ---------- 🐰 토끼 ----------
@@ -249,6 +260,7 @@ export function chooseMove(
 ): number | null {
   switch (level) {
     case 'turtle': return turtleMove(pos, color, rng);
+    case 'squirrel': return squirrelMove(pos, color, rng);
     case 'rabbit': return rabbitMove(pos, color, rng);
     case 'tiger': return tigerMove(pos, color, rng);
   }
@@ -256,6 +268,7 @@ export function chooseMove(
 
 export const AI_INFO: Record<Level, { name: string; emoji: string; desc: string }> = {
   turtle: { name: '아기 거북이', emoji: '🐢', desc: '느릿느릿, 처음 하는 친구에게 딱!' },
+  squirrel: { name: '날쌘 다람쥐', emoji: '🐿️', desc: '잘 두다가도 자주 깜빡해요.' },
   rabbit: { name: '깡충 토끼', emoji: '🐰', desc: '잡을 수 있으면 잡고, 위험하면 도망가요.' },
   tiger: { name: '용감한 호랑이', emoji: '🐯', desc: '수를 미리 읽어요. 진짜 실력자 도전!' },
 };

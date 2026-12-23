@@ -15,8 +15,8 @@ const fresh = (): Progress => ({
   lessonsDone: [],
   quizBest: null,
   quizTotal: 0,
-  wins: { turtle: 0, rabbit: 0, tiger: 0 },
-  omokWins: { turtle: 0, rabbit: 0, tiger: 0 },
+  wins: { turtle: 0, squirrel: 0, rabbit: 0, tiger: 0 },
+  omokWins: { turtle: 0, squirrel: 0, rabbit: 0, tiger: 0 },
 });
 
 export function loadProgress(): Progress {
